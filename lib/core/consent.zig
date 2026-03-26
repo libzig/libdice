@@ -150,3 +150,68 @@ test "libnice parity: test-consent" {
     try std.testing.expect(tracker.on_tick(15));
     try std.testing.expectEqual(ConsentState.failed, tracker.state);
 }
+
+test "consent tracker reset restores initial state after failure" {
+    var tracker = ConsentTracker.init(.{ .enabled = true, .interval_ms = 10, .response_timeout_ms = 5, .max_missed_probes = 0 });
+    tracker.arm(1, 0);
+    try tracker.on_probe_sent(10);
+    _ = tracker.on_tick(15); // fails
+    try std.testing.expectEqual(ConsentState.failed, tracker.state);
+
+    // Reset should go back to active (not failed)
+    tracker.reset();
+    try std.testing.expectEqual(ConsentState.active, tracker.state);
+    try std.testing.expectEqual(@as(u8, 0), tracker.missed_probes);
+    try std.testing.expect(tracker.pair_id == null);
+}
+
+test "consent tracker re-arm after failure restores active state" {
+    var tracker = ConsentTracker.init(.{ .enabled = true, .interval_ms = 10, .response_timeout_ms = 5, .max_missed_probes = 0 });
+    tracker.arm(1, 0);
+    try tracker.on_probe_sent(10);
+    _ = tracker.on_tick(15); // fails
+
+    // Re-arm with new pair should work
+    tracker.arm(2, 100);
+    try std.testing.expectEqual(ConsentState.active, tracker.state);
+    try std.testing.expectEqual(@as(?u64, 2), tracker.pair_id);
+    try std.testing.expectEqual(@as(u8, 0), tracker.missed_probes);
+    try std.testing.expect(tracker.due_probe(110));
+}
+
+test "consent tracker on_probe_sent rejects after failure" {
+    var tracker = ConsentTracker.init(.{ .enabled = true, .interval_ms = 10, .response_timeout_ms = 5, .max_missed_probes = 0 });
+    tracker.arm(1, 0);
+    try tracker.on_probe_sent(10);
+    _ = tracker.on_tick(15);
+    try std.testing.expectEqual(ConsentState.failed, tracker.state);
+
+    // Sending a probe in failed state should error
+    try std.testing.expectError(error.Failed, tracker.on_probe_sent(20));
+}
+
+test "consent tracker due_probe returns false in failed state" {
+    var tracker = ConsentTracker.init(.{ .enabled = true, .interval_ms = 10, .response_timeout_ms = 5, .max_missed_probes = 0 });
+    tracker.arm(1, 0);
+    try tracker.on_probe_sent(10);
+    _ = tracker.on_tick(15);
+
+    // Even at the right time, failed state should not request probes
+    try std.testing.expect(!tracker.due_probe(100));
+}
+
+test "consent tracker response before timeout resets missed counter" {
+    var tracker = ConsentTracker.init(.{ .enabled = true, .interval_ms = 10, .response_timeout_ms = 5, .max_missed_probes = 2 });
+    tracker.arm(1, 0);
+
+    // Miss one probe
+    try tracker.on_probe_sent(10);
+    _ = tracker.on_tick(15); // missed_probes = 1
+    try std.testing.expectEqual(@as(u8, 1), tracker.missed_probes);
+
+    // Next probe succeeds
+    try tracker.on_probe_sent(25);
+    try tracker.on_response(27);
+    try std.testing.expectEqual(@as(u8, 0), tracker.missed_probes);
+    try std.testing.expectEqual(ConsentState.active, tracker.state);
+}
