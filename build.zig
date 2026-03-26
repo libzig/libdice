@@ -80,6 +80,32 @@ pub fn build(b: *std.Build) void {
     const coturn_integration_step = b.step("test-coturn-integration", "Run coturn integration smoke test");
     coturn_integration_step.dependOn(&run_coturn_integration.step);
 
+    // Benchmarks
+    const bench_exe = b.addExecutable(.{
+        .name = "bench-ice",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/ice_bench.zig"),
+            .target = target,
+            .optimize = .ReleaseFast,
+            .imports = &.{.{ .name = "libdice", .module = libdice_module }},
+        }),
+    });
+    b.installArtifact(bench_exe);
+
+    const run_bench = b.addRunArtifact(bench_exe);
+    const bench_step = b.step("bench", "Run ICE benchmarks");
+    bench_step.dependOn(&run_bench.step);
+
+    const bench_test = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/ice_bench.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "libdice", .module = libdice_module }},
+        }),
+    });
+    test_step.dependOn(&b.addRunArtifact(bench_test).step);
+
     // Examples
 
     // Smoke server A
