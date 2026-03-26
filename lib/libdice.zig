@@ -1,5 +1,14 @@
+//! libdice — ICE/TURN networking library for NAT traversal.
+//!
+//! Implements ICE candidate gathering, connectivity checking, TURN relay,
+//! consent freshness, and trickle ICE. Zero external dependencies.
+//!
+//! Architecture: state layer (Agent/Stream/Component) → runtime orchestration
+//! (IceRuntime) → I/O bridge (IceUdpRuntimeBridge) → protocol (STUN/TURN).
+
 const std = @import("std");
 
+// --- Core: Event and Timer Infrastructure ---
 pub const EventLoop = @import("core/events.zig").EventLoop;
 pub const EventTask = @import("core/events.zig").Task;
 pub const FeatureFlags = @import("core/feature_flags.zig").FeatureFlags;
