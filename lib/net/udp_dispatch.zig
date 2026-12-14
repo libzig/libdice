@@ -1,4 +1,5 @@
 const std = @import("std");
+const compat = @import("../compat.zig");
 const candidate = @import("../core/candidate.zig");
 const udp_socket = @import("udp_socket.zig");
 
@@ -114,7 +115,7 @@ test "udp dispatch routes by stream/component binding" {
             return;
         }
 
-        std.Thread.sleep(1_000_000);
+        compat.sleepNs(1_000_000);
     }
 
     try std.testing.expect(false);

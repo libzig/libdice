@@ -15,9 +15,9 @@ pub const Credentials = struct {
         if (ufrag_in.len > max_ufrag_len or password_in.len > max_password_len) return error.CredentialTooLong;
 
         var creds = Credentials{
-            .ufrag_buf = [_]u8{0} ** max_ufrag_len,
+            .ufrag_buf = @splat(0),
             .ufrag_len = @intCast(ufrag_in.len),
-            .password_buf = [_]u8{0} ** max_password_len,
+            .password_buf = @splat(0),
             .password_len = @intCast(password_in.len),
         };
 

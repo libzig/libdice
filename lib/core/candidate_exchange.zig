@@ -27,8 +27,7 @@ pub const ParsedDescription = struct {
 };
 
 pub fn encode_candidate_line(buffer: []u8, value: candidate.Candidate) CandidateExchangeError![]const u8 {
-    var stream = std.io.fixedBufferStream(buffer);
-    const writer = stream.writer();
+    var writer = std.Io.Writer.fixed(buffer);
 
     const transport = switch (value.transport) {
         .udp => "udp",
@@ -43,17 +42,17 @@ pub fn encode_candidate_line(buffer: []u8, value: candidate.Candidate) Candidate
 
     switch (value.address) {
         .ipv4 => |v4| {
-            try writer.print(
+            writer.print(
                 "cand id={d} comp={d} transport={s} type={s} prio={d} foundation={d} addr={d}.{d}.{d}.{d}:{d}",
                 .{ value.id, value.component_id, transport, cand_type, value.priority, value.foundation, v4.ip[0], v4.ip[1], v4.ip[2], v4.ip[3], v4.port },
-            );
+            ) catch return error.NoSpaceLeft;
         },
         .ipv6 => |v6| {
-            const std_addr = std.net.Address.initIp6(v6.ip, v6.port, 0, 0);
-            try writer.print(
+            const ip6 = std.Io.net.Ip6Address{ .bytes = v6.ip, .port = v6.port };
+            writer.print(
                 "cand id={d} comp={d} transport={s} type={s} prio={d} foundation={d} addr={f}",
-                .{ value.id, value.component_id, transport, cand_type, value.priority, value.foundation, std_addr },
-            );
+                .{ value.id, value.component_id, transport, cand_type, value.priority, value.foundation, ip6 },
+            ) catch return error.NoSpaceLeft;
         },
     }
 
@@ -63,10 +62,10 @@ pub fn encode_candidate_line(buffer: []u8, value: candidate.Candidate) Candidate
             .passive => "passive",
             .sim_open => "sim_open",
         };
-        try writer.print(" tcprole={s}", .{role_text});
+        writer.print(" tcprole={s}", .{role_text}) catch return error.NoSpaceLeft;
     }
 
-    return stream.getWritten();
+    return writer.buffered();
 }
 
 pub fn parse_candidate_line(line: []const u8) CandidateExchangeError!candidate.Candidate {
@@ -128,8 +127,12 @@ pub fn encode_description(
     errdefer out.deinit(allocator);
 
     if (credentials) |creds| {
-        try out.writer(allocator).print("ufrag={s}\n", .{creds.ufrag()});
-        try out.writer(allocator).print("pwd={s}\n", .{creds.password()});
+        try out.appendSlice(allocator, "ufrag=");
+        try out.appendSlice(allocator, creds.ufrag());
+        try out.append(allocator, '\n');
+        try out.appendSlice(allocator, "pwd=");
+        try out.appendSlice(allocator, creds.password());
+        try out.append(allocator, '\n');
     }
 
     for (candidates) |item| {

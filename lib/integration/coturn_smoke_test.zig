@@ -13,8 +13,18 @@ const EnvValue = struct {
     }
 };
 
+fn milliTimestamp() i64 {
+    const io = std.Io.Threaded.global_single_threaded.io();
+    return @intCast(@divTrunc(std.Io.Clock.real.now(io).toNanoseconds(), std.time.ns_per_ms));
+}
+
+fn sleepNs(ns: u64) void {
+    const io = std.Io.Threaded.global_single_threaded.io();
+    io.sleep(std.Io.Duration.fromNanoseconds(@intCast(ns)), .awake) catch {};
+}
+
 fn env_or_default(name: []const u8, default_value: []const u8) EnvValue {
-    const maybe_value = std.process.getEnvVarOwned(std.testing.allocator, name) catch null;
+    const maybe_value = std.testing.environ.getAlloc(std.testing.allocator, name) catch null;
     if (maybe_value) |value| {
         return .{ .value = value, .owned = value };
     }
@@ -22,10 +32,10 @@ fn env_or_default(name: []const u8, default_value: []const u8) EnvValue {
 }
 
 fn wait_for_stun_packet(turn: *libdice.TurnUdpSocket, recv_buf: []u8, timeout_ms: u64) !?libdice.StunMessageView {
-    const start = std.time.milliTimestamp();
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < timeout_ms) {
+    const start = milliTimestamp();
+    while (@as(u64, @intCast(milliTimestamp() - start)) < timeout_ms) {
         const packet = try turn.recv_from_server(recv_buf) orelse {
-            std.Thread.sleep(poll_sleep_ms * std.time.ns_per_ms);
+            sleepNs(poll_sleep_ms * std.time.ns_per_ms);
             continue;
         };
 
@@ -57,10 +67,10 @@ fn wait_for_relayed_payload(
     expected_payload: []const u8,
     timeout_ms: u64,
 ) !void {
-    const start = std.time.milliTimestamp();
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < timeout_ms) {
+    const start = milliTimestamp();
+    while (@as(u64, @intCast(milliTimestamp() - start)) < timeout_ms) {
         const packet = try turn.recv_from_server(recv_buf) orelse {
-            std.Thread.sleep(poll_sleep_ms * std.time.ns_per_ms);
+            sleepNs(poll_sleep_ms * std.time.ns_per_ms);
             continue;
         };
 
@@ -80,11 +90,11 @@ fn send_tcp_stream_retry(
     payload: []const u8,
     timeout_ms: u64,
 ) !void {
-    const start = std.time.milliTimestamp();
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < timeout_ms) {
+    const start = milliTimestamp();
+    while (@as(u64, @intCast(milliTimestamp() - start)) < timeout_ms) {
         _ = stream.send(payload) catch |err| switch (err) {
             error.WouldBlock => {
-                std.Thread.sleep(poll_sleep_ms * std.time.ns_per_ms);
+                sleepNs(poll_sleep_ms * std.time.ns_per_ms);
                 continue;
             },
             else => return err,
@@ -99,18 +109,18 @@ fn wait_for_tcp_stream_stun_packet(
     recv_buf: []u8,
     timeout_ms: u64,
 ) !?libdice.StunMessageView {
-    const start = std.time.milliTimestamp();
+    const start = milliTimestamp();
     var buffered: usize = 0;
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < timeout_ms) {
+    while (@as(u64, @intCast(milliTimestamp() - start)) < timeout_ms) {
         const n = stream.recv(recv_buf[buffered..]) catch |err| switch (err) {
             error.WouldBlock => {
-                std.Thread.sleep(poll_sleep_ms * std.time.ns_per_ms);
+                sleepNs(poll_sleep_ms * std.time.ns_per_ms);
                 continue;
             },
             else => return err,
         };
         if (n == 0) {
-            std.Thread.sleep(poll_sleep_ms * std.time.ns_per_ms);
+            sleepNs(poll_sleep_ms * std.time.ns_per_ms);
             continue;
         }
 
@@ -150,8 +160,8 @@ fn wait_for_tcp_relayed_data_indication(
     expected_payload: []const u8,
     timeout_ms: u64,
 ) !void {
-    const start = std.time.milliTimestamp();
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < timeout_ms) {
+    const start = milliTimestamp();
+    while (@as(u64, @intCast(milliTimestamp() - start)) < timeout_ms) {
         const view = (try wait_for_tcp_stream_stun_packet(stream, recv_buf, 1_000)) orelse continue;
         if (!libdice.stun_turn_is_data_indication(view)) continue;
         const parsed = try libdice.stun_turn_parse_data_indication(view);
@@ -187,11 +197,11 @@ fn complete_authenticated_allocate(
     var current_packet = try libdice.stun_turn_build_allocate_request(send_buf, tx, .{});
     _ = try turn.socket.send_to(server, current_packet);
 
-    const start = std.time.milliTimestamp();
+    const start = milliTimestamp();
     var attempts: usize = 0;
     var key: ?libdice.Md5Digest = null;
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < max_wait_ms and attempts < 12) : (attempts += 1) {
-        const elapsed_ms: u64 = @intCast(std.time.milliTimestamp() - start);
+    while (@as(u64, @intCast(milliTimestamp() - start)) < max_wait_ms and attempts < 12) : (attempts += 1) {
+        const elapsed_ms: u64 = @intCast(milliTimestamp() - start);
         const response = (try wait_for_stun_packet(turn, recv_buf, 800)) orelse {
             _ = try turn.socket.send_to(server, current_packet);
             continue;
@@ -242,10 +252,10 @@ fn complete_authenticated_allocate_tcp(
     var current_packet = try libdice.stun_turn_build_allocate_request(packet_buf, tx, .{});
     try send_tcp_stream_retry(stream, current_packet, 1_000);
 
-    const start = std.time.milliTimestamp();
+    const start = milliTimestamp();
     var attempts: usize = 0;
     var key: ?libdice.Md5Digest = null;
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < max_wait_ms and attempts < 12) : (attempts += 1) {
+    while (@as(u64, @intCast(milliTimestamp() - start)) < max_wait_ms and attempts < 12) : (attempts += 1) {
         const response = (try wait_for_tcp_stream_stun_packet(stream, recv_buf, 800)) orelse {
             try send_tcp_stream_retry(stream, current_packet, 1_000);
             continue;
@@ -293,9 +303,9 @@ fn complete_authenticated_refresh_tcp(
     var current_packet = try libdice.stun_turn_build_refresh_request(packet_buf, tx, .{ .lifetime_seconds = 300 });
     try send_tcp_stream_retry(stream, current_packet, 1_000);
 
-    const start = std.time.milliTimestamp();
+    const start = milliTimestamp();
     var attempts: usize = 0;
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < max_wait_ms and attempts < 12) : (attempts += 1) {
+    while (@as(u64, @intCast(milliTimestamp() - start)) < max_wait_ms and attempts < 12) : (attempts += 1) {
         const response = (try wait_for_tcp_stream_stun_packet(stream, recv_buf, 800)) orelse {
             try send_tcp_stream_retry(stream, current_packet, 1_000);
             continue;
@@ -353,9 +363,9 @@ fn complete_authenticated_permission_tcp(
     });
     try send_tcp_stream_retry(stream, current_packet, 1_000);
 
-    const start = std.time.milliTimestamp();
+    const start = milliTimestamp();
     var attempts: usize = 0;
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < max_wait_ms and attempts < 10) : (attempts += 1) {
+    while (@as(u64, @intCast(milliTimestamp() - start)) < max_wait_ms and attempts < 10) : (attempts += 1) {
         const response = (try wait_for_tcp_stream_stun_packet(stream, recv_buf, 800)) orelse {
             try send_tcp_stream_retry(stream, current_packet, 1_000);
             continue;
@@ -408,9 +418,9 @@ fn complete_authenticated_channel_bind_tcp(
     });
     try send_tcp_stream_retry(stream, current_packet, 1_000);
 
-    const start = std.time.milliTimestamp();
+    const start = milliTimestamp();
     var attempts: usize = 0;
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < max_wait_ms and attempts < 10) : (attempts += 1) {
+    while (@as(u64, @intCast(milliTimestamp() - start)) < max_wait_ms and attempts < 10) : (attempts += 1) {
         const response = (try wait_for_tcp_stream_stun_packet(stream, recv_buf, 800)) orelse {
             try send_tcp_stream_retry(stream, current_packet, 1_000);
             continue;
@@ -465,10 +475,10 @@ fn complete_authenticated_permission(
         .include_fingerprint = true,
     });
 
-    const start = std.time.milliTimestamp();
+    const start = milliTimestamp();
     var attempts: usize = 0;
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < max_wait_ms and attempts < 5) : (attempts += 1) {
-        const elapsed_ms: u64 = @intCast(std.time.milliTimestamp() - start);
+    while (@as(u64, @intCast(milliTimestamp() - start)) < max_wait_ms and attempts < 5) : (attempts += 1) {
+        const elapsed_ms: u64 = @intCast(milliTimestamp() - start);
         const response = (try wait_for_stun_packet(turn, recv_buf, 1_000)) orelse continue;
 
         if (response.header.message_type == 0x0108) {
@@ -522,10 +532,10 @@ fn complete_authenticated_channel_bind(
         .include_fingerprint = true,
     });
 
-    const start = std.time.milliTimestamp();
+    const start = milliTimestamp();
     var attempts: usize = 0;
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < max_wait_ms and attempts < 5) : (attempts += 1) {
-        const elapsed_ms: u64 = @intCast(std.time.milliTimestamp() - start);
+    while (@as(u64, @intCast(milliTimestamp() - start)) < max_wait_ms and attempts < 5) : (attempts += 1) {
+        const elapsed_ms: u64 = @intCast(milliTimestamp() - start);
         const response = (try wait_for_stun_packet(turn, recv_buf, 1_000)) orelse continue;
 
         if (response.header.message_type == 0x0109) {
@@ -608,10 +618,10 @@ test "coturn refresh succeeds after authenticated allocate" {
         .include_fingerprint = true,
     });
 
-    const start = std.time.milliTimestamp();
+    const start = milliTimestamp();
     var retries: usize = 0;
-    while (@as(u64, @intCast(std.time.milliTimestamp() - start)) < max_wait_ms and retries < 4) {
-        const elapsed_ms: u64 = @intCast(std.time.milliTimestamp() - start);
+    while (@as(u64, @intCast(milliTimestamp() - start)) < max_wait_ms and retries < 4) {
+        const elapsed_ms: u64 = @intCast(milliTimestamp() - start);
         const response = (try wait_for_stun_packet(&turn, &recv, 1_000)) orelse continue;
 
         if (libdice.stun_turn_parse_refresh_success_response(response, auth.key[0..])) |_| {

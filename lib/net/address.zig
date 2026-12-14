@@ -1,29 +1,32 @@
 const std = @import("std");
+const compat = @import("../compat.zig");
 const candidate = @import("../core/candidate.zig");
 
-pub fn to_std(address: candidate.Address) std.net.Address {
+pub const Address = compat.Address;
+
+pub fn to_std(address: candidate.Address) compat.Address {
     return switch (address) {
-        .ipv4 => |v4| std.net.Address.initIp4(v4.ip, v4.port),
-        .ipv6 => |v6| std.net.Address.initIp6(v6.ip, v6.port, 0, 0),
+        .ipv4 => |v4| compat.Address.initIp4(v4.ip, v4.port),
+        .ipv6 => |v6| compat.Address.initIp6(v6.ip, v6.port, 0, 0),
     };
 }
 
-pub fn from_std(address: std.net.Address) !candidate.Address {
+pub fn from_std(address: compat.Address) !candidate.Address {
     return switch (address.any.family) {
         std.posix.AF.INET => .{ .ipv4 = .{
-            .ip = @as(*const [4]u8, @ptrCast(&address.in.sa.addr)).*,
-            .port = address.in.getPort(),
+            .ip = @as(*const [4]u8, @ptrCast(&address.in.addr)).*,
+            .port = address.getPort(),
         } },
         std.posix.AF.INET6 => .{ .ipv6 = .{
-            .ip = address.in6.sa.addr,
-            .port = address.in6.getPort(),
+            .ip = address.in6.addr,
+            .port = address.getPort(),
         } },
         else => error.UnsupportedAddressFamily,
     };
 }
 
 pub fn parse_ip_port(text: []const u8) !candidate.Address {
-    const addr = try std.net.Address.parseIpAndPort(text);
+    const addr = try compat.Address.parseIpAndPort(text);
     return try from_std(addr);
 }
 

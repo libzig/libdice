@@ -1,10 +1,11 @@
 const std = @import("std");
+const compat = @import("../compat.zig");
 const addr_conv = @import("address.zig");
 const candidate = @import("../core/candidate.zig");
 
 pub const UdpSocket = struct {
     fd: std.posix.socket_t,
-    local: std.net.Address,
+    local: compat.Address,
 
     pub fn bind(local: candidate.Address) !UdpSocket {
         return bind_with_flags(local, std.posix.SOCK.DGRAM | std.posix.SOCK.CLOEXEC);
@@ -23,14 +24,14 @@ pub const UdpSocket = struct {
             else => return error.UnsupportedAddressFamily,
         };
 
-        const fd = try std.posix.socket(domain, sock_flags, std.posix.IPPROTO.UDP);
-        errdefer std.posix.close(fd);
+        const fd = try compat.socket(domain, sock_flags, std.posix.IPPROTO.UDP);
+        errdefer compat.close(fd);
 
-        try std.posix.bind(fd, &std_addr.any, std_addr.getOsSockLen());
+        try compat.bind(fd, &std_addr.any, std_addr.getOsSockLen());
 
-        var resolved = std.mem.zeroes(std.net.Address);
-        var sock_len: std.posix.socklen_t = @sizeOf(std.net.Address);
-        try std.posix.getsockname(fd, &resolved.any, &sock_len);
+        var resolved = std.mem.zeroes(compat.Address);
+        var sock_len: std.posix.socklen_t = @sizeOf(compat.Address);
+        try compat.getsockname(fd, &resolved.any, &sock_len);
 
         return .{
             .fd = fd,
@@ -39,7 +40,7 @@ pub const UdpSocket = struct {
     }
 
     pub fn deinit(self: *UdpSocket) void {
-        std.posix.close(self.fd);
+        compat.close(self.fd);
     }
 
     pub fn local_address(self: UdpSocket) !candidate.Address {
@@ -48,14 +49,14 @@ pub const UdpSocket = struct {
 
     pub fn send_to(self: UdpSocket, remote: candidate.Address, payload: []const u8) !usize {
         const remote_std = addr_conv.to_std(remote);
-        return std.posix.sendto(self.fd, payload, 0, &remote_std.any, remote_std.getOsSockLen());
+        return compat.sendto(self.fd, payload, 0, &remote_std.any, remote_std.getOsSockLen());
     }
 
     pub fn recv_from(self: UdpSocket, out: []u8) !struct { bytes: usize, from: candidate.Address } {
-        var source = std.mem.zeroes(std.net.Address);
-        var sock_len: std.posix.socklen_t = @sizeOf(std.net.Address);
+        var source = std.mem.zeroes(compat.Address);
+        var sock_len: std.posix.socklen_t = @sizeOf(compat.Address);
 
-        const bytes = try std.posix.recvfrom(self.fd, out, 0, &source.any, &sock_len);
+        const bytes = try compat.recvfrom(self.fd, out, 0, &source.any, &sock_len);
         return .{
             .bytes = bytes,
             .from = try addr_conv.from_std(source),

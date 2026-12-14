@@ -80,7 +80,7 @@ test "parse message with two attributes" {
 }
 
 test "libnice parity: test-drop-invalid" {
-    var short: [8]u8 = [_]u8{0} ** 8;
+    var short: [8]u8 = @splat(0);
     try std.testing.expectError(error.BufferTooShort, parse_message(&short));
 }
 

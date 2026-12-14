@@ -70,7 +70,7 @@ pub fn run_summary() !void {
 }
 
 fn run_with_summary(summary: bool) !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa: std.heap.DebugAllocator(.{}) = .init;
     defer {
         _ = gpa.deinit();
     }

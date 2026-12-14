@@ -1,4 +1,5 @@
 const std = @import("std");
+const compat = @import("../compat.zig");
 const addr_conv = @import("address.zig");
 const candidate = @import("../core/candidate.zig");
 
@@ -15,17 +16,17 @@ pub const TcpStream = struct {
             else => return error.UnsupportedAddressFamily,
         };
 
-        const fd = try std.posix.socket(domain, std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC | std.posix.SOCK.NONBLOCK, std.posix.IPPROTO.TCP);
-        errdefer std.posix.close(fd);
+        const fd = try compat.socket(domain, std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC | std.posix.SOCK.NONBLOCK, std.posix.IPPROTO.TCP);
+        errdefer compat.close(fd);
 
-        _ = std.posix.connect(fd, &remote_std.any, remote_std.getOsSockLen()) catch |err| switch (err) {
+        _ = compat.connect(fd, &remote_std.any, remote_std.getOsSockLen()) catch |err| switch (err) {
             error.WouldBlock, error.ConnectionPending => {},
             else => return err,
         };
 
-        var local_std = std.mem.zeroes(std.net.Address);
-        var local_len: std.posix.socklen_t = @sizeOf(std.net.Address);
-        try std.posix.getsockname(fd, &local_std.any, &local_len);
+        var local_std = std.mem.zeroes(compat.Address);
+        var local_len: std.posix.socklen_t = @sizeOf(compat.Address);
+        try compat.getsockname(fd, &local_std.any, &local_len);
 
         return .{
             .fd = fd,
@@ -35,7 +36,7 @@ pub const TcpStream = struct {
     }
 
     pub fn deinit(self: *TcpStream) void {
-        std.posix.close(self.fd);
+        compat.close(self.fd);
     }
 
     pub fn local_address(self: TcpStream) candidate.Address {
@@ -47,11 +48,11 @@ pub const TcpStream = struct {
     }
 
     pub fn send(self: TcpStream, payload: []const u8) !usize {
-        return std.posix.send(self.fd, payload, 0);
+        return compat.send(self.fd, payload, 0);
     }
 
     pub fn recv(self: TcpStream, out: []u8) !usize {
-        return std.posix.recv(self.fd, out, 0);
+        return compat.recv(self.fd, out, 0);
     }
 };
 
@@ -67,15 +68,15 @@ pub const TcpListener = struct {
             else => return error.UnsupportedAddressFamily,
         };
 
-        const fd = try std.posix.socket(domain, std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC | std.posix.SOCK.NONBLOCK, std.posix.IPPROTO.TCP);
-        errdefer std.posix.close(fd);
+        const fd = try compat.socket(domain, std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC | std.posix.SOCK.NONBLOCK, std.posix.IPPROTO.TCP);
+        errdefer compat.close(fd);
 
-        try std.posix.bind(fd, &local_std.any, local_std.getOsSockLen());
-        try std.posix.listen(fd, backlog);
+        try compat.bind(fd, &local_std.any, local_std.getOsSockLen());
+        try compat.listen(fd, backlog);
 
-        var resolved = std.mem.zeroes(std.net.Address);
-        var sock_len: std.posix.socklen_t = @sizeOf(std.net.Address);
-        try std.posix.getsockname(fd, &resolved.any, &sock_len);
+        var resolved = std.mem.zeroes(compat.Address);
+        var sock_len: std.posix.socklen_t = @sizeOf(compat.Address);
+        try compat.getsockname(fd, &resolved.any, &sock_len);
 
         return .{
             .fd = fd,
@@ -84,7 +85,7 @@ pub const TcpListener = struct {
     }
 
     pub fn deinit(self: *TcpListener) void {
-        std.posix.close(self.fd);
+        compat.close(self.fd);
     }
 
     pub fn local_address(self: TcpListener) candidate.Address {
@@ -92,17 +93,17 @@ pub const TcpListener = struct {
     }
 
     pub fn accept_nonblocking(self: TcpListener) !?TcpStream {
-        var peer_std = std.mem.zeroes(std.net.Address);
-        var peer_len: std.posix.socklen_t = @sizeOf(std.net.Address);
-        const fd = std.posix.accept(self.fd, &peer_std.any, &peer_len, std.posix.SOCK.CLOEXEC | std.posix.SOCK.NONBLOCK) catch |err| switch (err) {
+        var peer_std = std.mem.zeroes(compat.Address);
+        var peer_len: std.posix.socklen_t = @sizeOf(compat.Address);
+        const fd = compat.accept(self.fd, &peer_std.any, &peer_len, std.posix.SOCK.CLOEXEC | std.posix.SOCK.NONBLOCK) catch |err| switch (err) {
             error.WouldBlock => return null,
             else => return err,
         };
-        errdefer std.posix.close(fd);
+        errdefer compat.close(fd);
 
-        var local_std = std.mem.zeroes(std.net.Address);
-        var local_len: std.posix.socklen_t = @sizeOf(std.net.Address);
-        try std.posix.getsockname(fd, &local_std.any, &local_len);
+        var local_std = std.mem.zeroes(compat.Address);
+        var local_len: std.posix.socklen_t = @sizeOf(compat.Address);
+        try compat.getsockname(fd, &local_std.any, &local_len);
 
         return .{
             .fd = fd,

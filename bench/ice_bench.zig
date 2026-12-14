@@ -1,8 +1,14 @@
 const std = @import("std");
 const libdice = @import("libdice");
 
+fn monotonicNs() u64 {
+    const io = std.Io.Threaded.global_single_threaded.io();
+    const ns = std.Io.Clock.awake.now(io).toNanoseconds();
+    return if (ns > 0) @intCast(ns) else 0;
+}
+
 fn benchCandidatePriority(iterations: usize) !u64 {
-    var timer = try std.time.Timer.start();
+    const start = monotonicNs();
     for (0..iterations) |i| {
         _ = libdice.candidate_compute_priority(
             .host,
@@ -10,33 +16,33 @@ fn benchCandidatePriority(iterations: usize) !u64 {
             1,
         );
     }
-    return timer.read();
+    return monotonicNs() -| start;
 }
 
 fn benchStunEncode(iterations: usize) !u64 {
-    const txn_id = [_]u8{0x42} ** 12;
+    const txn_id: [12]u8 = @splat(0x42);
 
-    var timer = try std.time.Timer.start();
+    const start = monotonicNs();
     for (0..iterations) |_| {
         var packet: [256]u8 = undefined;
         var builder = libdice.StunMessageBuilder.init(&packet, 0x0001, txn_id) catch unreachable;
         _ = builder.finish() catch unreachable;
     }
-    return timer.read();
+    return monotonicNs() -| start;
 }
 
 fn benchAgentStreamSetup(allocator: std.mem.Allocator, iterations: usize) !u64 {
-    var timer = try std.time.Timer.start();
+    const start = monotonicNs();
     for (0..iterations) |_| {
         var agent = libdice.Agent.init(allocator);
         _ = try agent.add_stream(1);
         agent.deinit();
     }
-    return timer.read();
+    return monotonicNs() -| start;
 }
 
 pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa: std.heap.DebugAllocator(.{}) = .init;
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 

@@ -1,4 +1,5 @@
 const std = @import("std");
+const compat = @import("../compat.zig");
 const candidate = @import("../core/candidate.zig");
 const conncheck = @import("../core/conncheck.zig");
 const ice_runtime = @import("../core/ice_runtime.zig");
@@ -964,7 +965,8 @@ pub const IceUdpRuntimeBridge = struct {
 
         for (due[0..@min(due.len, count)]) |item| {
             const remote_candidate = try self.runtime.agent.find_remote_candidate_by_id(item.stream_id, item.remote_candidate_id);
-            const tx_id = stun_tx_from_rng(std.crypto.random);
+            var tx_id: [12]u8 = undefined;
+            compat.randomBytes(&tx_id);
             const packet = try usage_ice.build_connectivity_check_request(packet_buf, tx_id, options);
             _ = try self.send_check_packet(
                 item.stream_id,

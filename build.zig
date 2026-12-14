@@ -23,11 +23,12 @@ pub fn build(b: *std.Build) void {
     libdice_module.addOptions("build_options", feature_options);
 
     // Export the module so it can be used by other projects
-    _ = b.addModule("libdice", .{
+    const exported = b.addModule("libdice", .{
         .root_source_file = b.path("lib/libdice.zig"),
         .target = target,
         .optimize = optimize,
     });
+    exported.addOptions("build_options", feature_options);
 
     // Build the library
     const lib = b.addLibrary(.{
@@ -249,9 +250,7 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(ice_demo_selector);
 
     const run_ice_demo_selector = b.addRunArtifact(ice_demo_selector);
-    if (b.args) |args| {
-        run_ice_demo_selector.addArgs(args);
-    }
+    run_ice_demo_selector.addPassthruArgs();
     const ice_demo_selector_step = b.step("run-ice-demo", "Run ICE demo selector (pump|timeout|drive|sdp|simple)");
     ice_demo_selector_step.dependOn(&run_ice_demo_selector.step);
 

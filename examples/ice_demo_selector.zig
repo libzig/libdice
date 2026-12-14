@@ -9,8 +9,8 @@ fn print_usage(argv0: []const u8) void {
     std.debug.print("usage: {s} <pump|timeout|drive|sdp|simple> [--summary]\n", .{argv0});
 }
 
-pub fn main() !void {
-    var args = std.process.args();
+pub fn main(init: std.process.Init.Minimal) !void {
+    var args = std.process.Args.Iterator.init(init.args);
     const argv0 = args.next() orelse "ice_demo_selector";
     const mode = args.next() orelse {
         print_usage(argv0);
